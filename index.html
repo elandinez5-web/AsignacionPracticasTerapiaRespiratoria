@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Asignaciones</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+        }
+        .rotated-text {
+            writing-mode: vertical-lr;
+            text-orientation: mixed;
+            transform: rotate(180deg);
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-start min-h-screen p-4 pt-10">
+    <!-- Contenedor principal -->
+    <div class="bg-white p-8 rounded-xl shadow-2xl max-w-4xl w-full transform transition-all duration-500 ease-in-out">
+        <h1 class="text-3xl font-bold text-center text-teal-700 mb-2">Asignación de Prácticas</h1>
+        <p class="text-center text-gray-500 mb-6">Gestiona la disponibilidad de hospitales y asigna a los estudiantes.</p>
+        
+        <!-- Tabs para cambiar de vista -->
+        <div class="flex justify-center space-x-4 mb-6">
+            <button id="tab-management" class="py-2 px-4 rounded-full font-semibold transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 bg-teal-600 text-white">
+                Gestión de Hospitales
+            </button>
+            <button id="tab-assignment" class="py-2 px-4 rounded-full font-semibold transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 bg-gray-200 text-gray-700 hover:bg-gray-300">
+                Asignación de Estudiantes
+            </button>
+        </div>
+
+        <!-- Vista de Gestión de Hospitales (inicialmente visible) -->
+        <div id="view-management" class="transition-opacity duration-300">
+            <h2 class="text-xl font-bold mb-4 text-center">Configuración Semestral</h2>
+            <!-- Sección para definir los cupos por tipo de práctica -->
+            <div class="bg-gray-100 p-6 rounded-xl space-y-4 mb-6">
+                <h3 class="text-lg font-bold">Definir Cupos Totales por Práctica</h3>
+                <div class="flex flex-col md:flex-row md:space-x-4 space-y-4 md:space-y-0">
+                    <div class="flex-1">
+                        <label for="quotaPracticeSelect" class="block text-sm font-medium text-gray-700">Tipo de Práctica</label>
+                        <select id="quotaPracticeSelect" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-full shadow-sm focus:ring-teal-500 focus:border-teal-500 transition-colors" required>
+                            <option value="" disabled selected>Selecciona una práctica</option>
+                            <option value="Baja Complejidad">Baja Complejidad</option>
+                            <option value="Complejidad Intermedia">Complejidad Intermedia</option>
+                            <option value="Cuidado Critico Adulto">Cuidado Critico Adulto</option>
+                            <option value="Cuidado Critico Pediatrico y Neonatal">Cuidado Critico Pediatrico y Neonatal</option>
+                        </select>
+                    </div>
+                    <div class="flex-1">
+                        <label for="totalCapacityInput" class="block text-sm font-medium text-gray-700">Cupos Totales a Asignar</label>
+                        <input type="number" id="totalCapacityInput" placeholder="Ej. 10" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-full shadow-sm focus:ring-teal-500 focus:border-teal-500">
+                    </div>
+                </div>
+                <button id="setQuotaButton" class="w-full bg-teal-600 text-white py-3 px-4 rounded-full font-semibold hover:bg-teal-700 transition-transform transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2">
+                    Definir Cupos
+                </button>
+                <div class="mt-4">
+                    <h3 class="text-md font-semibold text-center mb-2">Resumen de Cupos</h3>
+                    <div class="overflow-x-auto rounded-xl shadow">
+                        <table class="min-w-full bg-white rounded-xl">
+                            <thead>
+                                <tr class="bg-gray-200 text-gray-700">
+                                    <th class="py-3 px-4 text-left font-semibold text-sm">Práctica</th>
+                                    <th class="py-3 px-4 text-left font-semibold text-sm">Cupos Totales</th>
+                                    <th class="py-3 px-4 text-left font-semibold text-sm">Asignados</th>
+                                </tr>
+                            </thead>
+                            <tbody id="quotasTableBody" class="divide-y divide-gray-200">
+                                <!-- Los datos de cupos se insertarán aquí -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sección para agregar hospitales -->
+            <h2 class="text-xl font-bold mb-4 text-center">Agregar Hospitales al Semestre</h2>
+            <p class="text-center text-gray-500 mb-6">Ingresa un hospital con sus cupos y tipos de prácticas para este semestre.</p>
+            <div class="bg-gray-100 p-6 rounded-xl space-y-4 mb-6">
+                <div class="flex flex-col md:flex-row md:space-x-4 space-y-4 md:space-y-0">
+                    <div class="flex-1">
+                        <label for="hospitalNameInput" class="block text-sm font-medium text-gray-700">Nombre del Hospital</label>
+                        <input type="text" id="hospitalNameInput" placeholder="Ej. Hospital San Vicente" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-full shadow-sm focus:ring-teal-500 focus:border-teal-500">
+                    </div>
+                    <div class="flex-1">
+                        <label for="practiceTypeInput" class="block text-sm font-medium text-gray-700">Tipo de Práctica</label>
+                        <select id="practiceTypeInput" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-full shadow-sm focus:ring-teal-500 focus:border-teal-500 transition-colors" required>
+                            <option value="" disabled selected>Selecciona una práctica</option>
+                            <option value="Baja Complejidad">Baja Complejidad</option>
+                            <option value="Complejidad Intermedia">Complejidad Intermedia</option>
+                            <option value="Cuidado Critico Adulto">Cuidado Critico Adulto</option>
+                            <option value="Cuidado Critico Pediatrico y Neonatal">Cuidado Critico Pediatrico y Neonatal</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex flex-col md:flex-row md:space-x-4 space-y-4 md:space-y-0">
+                    <div class="flex-1">
+                        <label for="capacityInput" class="block text-sm font-medium text-gray-700">Cupos Disponibles</label>
+                        <input type="number" id="capacityInput" placeholder="Ej. 5" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-full shadow-sm focus:ring-teal-500 focus:border-teal-500">
+                    </div>
+                </div>
+                <button id="addHospitalButton" class="w-full bg-teal-600 text-white py-3 px-4 rounded-full font-semibold hover:bg-teal-700 transition-transform transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2">
+                    Agregar Hospital
+                </button>
+            </div>
+            
+            <!-- Tabla de resumen de hospitales -->
+            <div class="mt-6">
+                <h3 class="text-lg font-semibold text-center mb-4">Hospitales Configurados</h3>
+                <div class="overflow-x-auto rounded-xl shadow">
+                    <table class="min-w-full bg-white rounded-xl">
+                        <thead>
+                            <tr class="bg-gray-200 text-gray-700">
+                                <th class="py-3 px-4 text-left font-semibold text-sm">Hospital</th>
+                                <th class="py-3 px-4 text-left font-semibold text-sm">Práctica</th>
+                                <th class="py-3 px-4 text-left font-semibold text-sm">Cupos</th>
+                                <th class="py-3 px-4 text-left font-semibold text-sm">Asignados</th>
+                                <th class="py-3 px-4 text-center font-semibold text-sm">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="hospitalTableBody" class="divide-y divide-gray-200">
+                            <!-- Los datos de los hospitales se insertarán aquí por JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Botón para descargar el reporte -->
+            <div id="download-container" class="mt-6 hidden text-center">
+                <button id="downloadReportButton" class="bg-teal-600 text-white py-3 px-6 rounded-full font-semibold hover:bg-teal-700 transition-transform transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2">
+                    Descargar Reporte Excel
+                </button>
+            </div>
+
+            <div class="mt-6 text-center">
+                <button id="renewDataButton" class="bg-red-600 text-white py-3 px-6 rounded-full font-semibold hover:bg-red-700 transition-transform transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2">
+                    Renovar Datos Semestrales
+                </button>
+            </div>
+        </div>
+
+        <!-- Vista de Asignación de Estudiantes (inicialmente oculta) -->
+        <div id="view-assignment" class="transition-opacity duration-300 hidden">
+            <h2 class="text-xl font-bold mb-4 text-center">Asignación para Estudiantes</h2>
+            <form id="student-assignment-form" class="space-y-4">
+                <div>
+                    <label for="studentName" class="block text-sm font-medium text-gray-700">Nombre Completo</label>
+                    <input type="text" id="studentName" placeholder="Ej. Juan Pérez" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-full shadow-sm focus:ring-teal-500 focus:border-teal-500 transition-colors" required>
+                </div>
+                <div>
+                    <label for="documentId" class="block text-sm font-medium text-gray-700">Documento de Identidad</label>
+                    <input type="text" id="documentId" placeholder="Ej. 1000123456" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-full shadow-sm focus:ring-teal-500 focus:border-teal-500 transition-colors" required>
+                </div>
+                <div>
+                    <label for="institutionalEmailInput" class="block text-sm font-medium text-gray-700">Correo Electrónico Institucional</label>
+                    <input type="email" id="institutionalEmailInput" placeholder="correo@universidad.edu" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-full shadow-sm focus:ring-teal-500 focus:border-teal-500 transition-colors" required>
+                </div>
+                <div>
+                    <label for="practiceSelect" class="block text-sm font-medium text-gray-700">Práctica que Cursará</label>
+                    <select id="practiceSelect" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-full shadow-sm focus:ring-teal-500 focus:border-teal-500 transition-colors" required>
+                        <option value="" disabled selected>Selecciona una práctica</option>
+                        <option value="Baja Complejidad">Baja Complejidad</option>
+                        <option value="Complejidad Intermedia">Complejidad Intermedia</option>
+                        <option value="Cuidado Critico Adulto">Cuidado Critico Adulto</option>
+                        <option value="Cuidado Critico Pediatrico y Neonatal">Cuidado Critico Pediatrico y Neonatal</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full bg-teal-600 text-white py-3 px-4 rounded-full font-semibold hover:bg-teal-700 transition-transform transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2">
+                    Asignarme a un Hospital
+                </button>
+            </form>
+
+            <!-- Área para mostrar el resultado de la asignación -->
+            <div id="result-container" class="mt-6 hidden">
+                <div class="bg-teal-50 border border-teal-200 text-teal-800 p-6 rounded-xl text-center shadow-inner">
+                    <h2 class="text-2xl font-semibold mb-2">¡Asignación Exitosa!</h2>
+                    <div id="result-message" class="text-lg leading-relaxed"></div>
+                </div>
+            </div>
+
+            <!-- Mensaje de error/información -->
+            <div id="message-box" class="mt-6 hidden">
+                <div class="bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl text-center shadow-inner">
+                    <p id="message-text"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, query, onSnapshot, addDoc, setDoc, deleteDoc, doc, updateDoc, getDoc, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        setLogLevel('debug');
+        
+        // Variables de entorno proporcionadas por Canvas
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        let db, auth, userId;
+        let hospitals = [];
+        let assignments = [];
+        let quotas = {};
+
+        const tabManagement = document.getElementById('tab-management');
+        const tabAssignment = document.getElementById('tab-assignment');
+        const viewManagement = document.getElementById('view-management');
+        const viewAssignment = document.getElementById('view-assignment');
+
+        const hospitalTableBody = document.getElementById('hospitalTableBody');
+        const addHospitalButton = document.getElementById('addHospitalButton');
+        const renewDataButton = document.getElementById('renewDataButton');
+        const hospitalNameInput = document.getElementById('hospitalNameInput');
+        const practiceTypeInput = document.getElementById('practiceTypeInput');
+        const capacityInput = document.getElementById('capacityInput');
+
+        const studentAssignmentForm = document.getElementById('student-assignment-form');
+        const studentNameInput = document.getElementById('studentName');
+        const documentIdInput = document.getElementById('documentId');
+        const institutionalEmailInput = document.getElementById('institutionalEmailInput');
+        const practiceSelect = document.getElementById('practiceSelect');
+        const resultContainer = document.getElementById('result-container');
+        const resultMessage = document.getElementById('result-message');
+        const messageBox = document.getElementById('message-box');
+        const messageText = document.getElementById('message-text');
+        const downloadReportButton = document.getElementById('downloadReportButton');
+        const downloadContainer = document.getElementById('download-container');
+
+        const quotaPracticeSelect = document.getElementById('quotaPracticeSelect');
+        const totalCapacityInput = document.getElementById('totalCapacityInput');
+        const setQuotaButton = document.getElementById('setQuotaButton');
+        const quotasTableBody = document.getElementById('quotasTableBody');
+        
+        const ALLOWED_EMAIL_DOMAINS = ['@areandina.edu.co', '@estudiantes.areandina.edu.co'];
+
+        const initializeFirebase = async () => {
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        console.log("Authenticated with user ID:", userId);
+                        setupFirestoreListeners();
+                    } else {
+                        console.log("No user is signed in.");
+                        userId = null;
+                    }
+                });
+            } catch (error) {
+                console.error("Error initializing Firebase:", error);
+            }
+        };
+
+        const setupFirestoreListeners = () => {
+            onSnapshot(collection(db, `/artifacts/${appId}/users/${userId}/hospitals`), (snapshot) => {
+                hospitals = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderHospitalsTable();
+            });
+
+            onSnapshot(collection(db, `/artifacts/${appId}/users/${userId}/quotas`), (snapshot) => {
+                quotas = {};
+                snapshot.docs.forEach(doc => {
+                    quotas[doc.id] = doc.data();
+                });
+                renderQuotasTable();
+            });
+
+            onSnapshot(collection(db, `/artifacts/${appId}/users/${userId}/assignments`), (snapshot) => {
+                assignments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                updateAssignmentsCount();
+                if (assignments.length > 0) {
+                    downloadContainer.classList.remove('hidden');
+                } else {
+                    downloadContainer.classList.add('hidden');
+                }
+            });
+        };
+
+        const updateAssignmentsCount = () => {
+            const newAssignedCounts = {};
+            Object.keys(quotas).forEach(key => newAssignedCounts[key] = 0);
+            
+            assignments.forEach(assignment => {
+                const practiceType = assignment.practiceType;
+                if (newAssignedCounts.hasOwnProperty(practiceType)) {
+                    newAssignedCounts[practiceType]++;
+                }
+            });
+            
+            Object.keys(newAssignedCounts).forEach(practiceType => {
+                 if (quotas[practiceType]) {
+                    quotas[practiceType].assigned = newAssignedCounts[practiceType];
+                 }
+            });
+            renderHospitalsTable();
+            renderQuotasTable();
+        };
+
+        tabManagement.addEventListener('click', () => {
+            tabManagement.classList.remove('bg-gray-200', 'text-gray-700');
+            tabManagement.classList.add('bg-teal-600', 'text-white');
+            tabAssignment.classList.remove('bg-teal-600', 'text-white');
+            tabAssignment.classList.add('bg-gray-200', 'text-gray-700');
+            viewManagement.classList.remove('hidden');
+            viewAssignment.classList.add('hidden');
+        });
+
+        tabAssignment.addEventListener('click', () => {
+            tabAssignment.classList.remove('bg-gray-200', 'text-gray-700');
+            tabAssignment.classList.add('bg-teal-600', 'text-white');
+            tabManagement.classList.remove('bg-teal-600', 'text-white');
+            tabManagement.classList.add('bg-gray-200', 'text-gray-700');
+            viewAssignment.classList.remove('hidden');
+            viewManagement.classList.add('hidden');
+            resultContainer.classList.add('hidden');
+            messageBox.classList.add('hidden');
+        });
+        
+        function handleUrlView() {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('view') === 'assignment') {
+                tabAssignment.click();
+            }
+        }
+        window.addEventListener('load', handleUrlView);
+
+        addHospitalButton.addEventListener('click', async () => {
+            const hospitalName = hospitalNameInput.value.trim();
+            const practiceType = practiceTypeInput.value.trim();
+            const capacity = parseInt(capacityInput.value.trim());
+
+            if (hospitalName && practiceType && capacity > 0) {
+                try {
+                    await addDoc(collection(db, `/artifacts/${appId}/users/${userId}/hospitals`), {
+                        hospitalName,
+                        practiceType,
+                        capacity,
+                        assigned: 0
+                    });
+                    clearManagementInputs();
+                } catch (e) {
+                    console.error("Error adding hospital: ", e);
+                    showMessage("Error al agregar hospital. Inténtalo de nuevo.", 'error');
+                }
+            } else {
+                showMessage("Por favor, completa todos los campos para agregar un hospital.", 'error');
+            }
+        });
+
+        setQuotaButton.addEventListener('click', async () => {
+            const practiceType = quotaPracticeSelect.value;
+            const totalCapacity = parseInt(totalCapacityInput.value);
+
+            if (practiceType && totalCapacity >= 0) {
+                try {
+                    await setDoc(doc(db, `/artifacts/${appId}/users/${userId}/quotas/${practiceType}`), {
+                        total_capacity: totalCapacity
+                    }, { merge: true });
+                    totalCapacityInput.value = '';
+                    quotaPracticeSelect.value = '';
+                } catch (e) {
+                console.error("Error setting quota: ", e);
+                showMessage("Error al definir los cupos. Inténtalo de nuevo.", 'error');
+                }
+            } else {
+                showMessage("Por favor, selecciona una práctica y define la capacidad total.", 'error');
+            }
+        });
+
+        studentAssignmentForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            resultContainer.classList.add('hidden');
+            messageBox.classList.add('hidden');
+
+            const studentName = studentNameInput.value.trim();
+            const documentId = documentIdInput.value.trim();
+            const institutionalEmail = institutionalEmailInput.value.trim();
+            const selectedPractice = practiceSelect.value;
+
+            if (!studentName || !documentId || !institutionalEmail || !selectedPractice) {
+                showMessage("Por favor, completa todos los campos para continuar.", 'error');
+                return;
+            }
+
+            const isValidDomain = ALLOWED_EMAIL_DOMAINS.some(domain => institutionalEmail.toLowerCase().endsWith(domain));
+
+            if (!isValidDomain) {
+                showMessage("El correo electrónico debe pertenecer a la institución Areandina.", 'error');
+                return;
+            }
+
+            const assignmentResult = await assignStudent(studentName, documentId, institutionalEmail, selectedPractice);
+
+            if (assignmentResult) {
+                resultMessage.innerHTML = `
+                    <p><span class="font-semibold text-teal-900">${studentName}</span> con documento <span class="font-semibold text-teal-900">${documentId}</span>, te has asignado a:</p>
+                    <p class="text-2xl font-extrabold text-teal-800 my-2">${assignmentResult.hospitalName}</p>
+                    <p>Para la práctica de <span class="font-semibold">${assignmentResult.practiceType}</span>.</p>
+                `;
+                resultContainer.classList.remove('hidden');
+            } else {
+                showMessage("Lo sentimos, no hay cupos disponibles para la práctica seleccionada en este momento. Vuelve a intentarlo más tarde.", 'error');
+            }
+
+            studentNameInput.value = '';
+            documentIdInput.value = '';
+            institutionalEmailInput.value = '';
+            practiceSelect.value = '';
+        });
+
+        renewDataButton.addEventListener('click', () => {
+            const customConfirmModal = document.createElement('div');
+            customConfirmModal.classList.add('fixed', 'inset-0', 'bg-gray-600', 'bg-opacity-50', 'flex', 'justify-center', 'items-center', 'z-50');
+            customConfirmModal.innerHTML = `
+                <div class="bg-white p-8 rounded-xl shadow-lg text-center">
+                    <p class="text-lg font-semibold mb-4">¿Estás seguro de que quieres renovar los datos? Esta acción borrará toda la configuración de hospitales y asignaciones.</p>
+                    <button id="confirmRenewYes" class="bg-teal-600 text-white py-2 px-4 rounded-full mr-2 hover:bg-teal-700">Sí</button>
+                    <button id="confirmRenewNo" class="bg-gray-400 text-white py-2 px-4 rounded-full hover:bg-gray-500">No</button>
+                </div>
+            `;
+            document.body.appendChild(customConfirmModal);
+
+            document.getElementById('confirmRenewYes').addEventListener('click', async () => {
+                await clearAllData();
+                showMessage("¡Datos renovados con éxito! La aplicación está lista para un nuevo semestre.", 'success');
+                customConfirmModal.remove();
+            });
+
+            document.getElementById('confirmRenewNo').addEventListener('click', () => {
+                customConfirmModal.remove();
+            });
+        });
+
+        downloadReportButton.addEventListener('click', () => {
+            downloadExcelReport();
+        });
+
+        const clearAllData = async () => {
+            if (!userId) {
+                console.error("User not authenticated.");
+                return;
+            }
+            try {
+                const hospitalDocs = await getDocs(collection(db, `/artifacts/${appId}/users/${userId}/hospitals`));
+                for (const doc of hospitalDocs.docs) {
+                    await deleteDoc(doc.ref);
+                }
+
+                const assignmentDocs = await getDocs(collection(db, `/artifacts/${appId}/users/${userId}/assignments`));
+                for (const doc of assignmentDocs.docs) {
+                    await deleteDoc(doc.ref);
+                }
+
+                const quotaDocs = await getDocs(collection(db, `/artifacts/${appId}/users/${userId}/quotas`));
+                for (const doc of quotaDocs.docs) {
+                    await deleteDoc(doc.ref);
+                }
+            } catch (e) {
+                console.error("Error clearing data:", e);
+                showMessage("Error al renovar los datos.", 'error');
+            }
+        };
+
+        async function assignStudent(studentName, documentId, institutionalEmail, selectedPractice) {
+            const quota = quotas[selectedPractice];
+            if (!quota || quota.assigned >= quota.total_capacity) {
+                return null;
+            }
+
+            const availableHospitals = hospitals.filter(h => h.practiceType === selectedPractice && h.assigned < h.capacity);
+            
+            if (availableHospitals.length === 0) {
+                return null;
+            }
+
+            const randomIndex = Math.floor(Math.random() * availableHospitals.length);
+            const assignedHospital = availableHospitals[randomIndex];
+
+            try {
+                const newAssignment = {
+                    studentName,
+                    documentId,
+                    institutionalEmail,
+                    hospitalName: assignedHospital.hospitalName,
+                    practiceType: assignedHospital.practiceType,
+                    timestamp: new Date().toLocaleString()
+                };
+
+                await addDoc(collection(db, `/artifacts/${appId}/users/${userId}/assignments`), newAssignment);
+
+                const hospitalRef = doc(db, `/artifacts/${appId}/users/${userId}/hospitals/${assignedHospital.id}`);
+                await updateDoc(hospitalRef, {
+                    assigned: assignedHospital.assigned + 1
+                });
+                
+                return newAssignment;
+            } catch (e) {
+                console.error("Error assigning student:", e);
+                showMessage("Error al asignar al estudiante. Inténtalo de nuevo.", 'error');
+                return null;
+            }
+        }
+
+        function downloadExcelReport() {
+            if (assignments.length === 0) {
+                showMessage("No hay asignaciones para generar el reporte.", 'error');
+                return;
+            }
+
+            const reportData = assignments.map(assignment => ({
+                "Nombre del Estudiante": assignment.studentName,
+                "Documento de Identidad": assignment.documentId,
+                "Correo Electrónico Institucional": assignment.institutionalEmail,
+                "Hospital Asignado": assignment.hospitalName,
+                "Práctica": assignment.practiceType,
+                "Fecha de Asignación": assignment.timestamp
+            }));
+
+            const ws = XLSX.utils.json_to_sheet(reportData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Reporte de Asignaciones");
+
+            XLSX.writeFile(wb, "Reporte_Asignaciones_Practicas.xlsx");
+        }
+        
+        function renderHospitalsTable() {
+            hospitalTableBody.innerHTML = '';
+            hospitals.forEach(hospital => {
+                const row = document.createElement('tr');
+                row.classList.add('hover:bg-gray-50', 'transition-colors');
+                row.innerHTML = `
+                    <td class="py-3 px-4">${hospital.hospitalName}</td>
+                    <td class="py-3 px-4">${hospital.practiceType}</td>
+                    <td class="py-3 px-4">${hospital.capacity}</td>
+                    <td class="py-3 px-4 text-center">${hospital.assigned}</td>
+                    <td class="py-3 px-4 text-center">
+                        <button class="remove-hospital-btn text-red-600 hover:text-red-800 font-semibold" data-id="${hospital.id}">Eliminar</button>
+                    </td>
+                `;
+                hospitalTableBody.appendChild(row);
+            });
+            document.querySelectorAll('.remove-hospital-btn').forEach(button => {
+                button.addEventListener('click', async (e) => {
+                    const id = e.target.dataset.id;
+                    try {
+                        await deleteDoc(doc(db, `/artifacts/${appId}/users/${userId}/hospitals`, id));
+                    } catch (e) {
+                        console.error("Error deleting hospital: ", e);
+                        showMessage("Error al eliminar el hospital. Inténtalo de nuevo.", 'error');
+                    }
+                });
+            });
+        }
+        
+        function renderQuotasTable() {
+            quotasTableBody.innerHTML = '';
+            const practiceTypes = ["Baja Complejidad", "Complejidad Intermedia", "Cuidado Critico Adulto", "Cuidado Critico Pediatrico y Neonatal"];
+            practiceTypes.forEach(type => {
+                const quota = quotas[type] || { total_capacity: 0, assigned: 0 };
+                const row = document.createElement('tr');
+                row.classList.add('hover:bg-gray-50', 'transition-colors');
+                row.innerHTML = `
+                    <td class="py-3 px-4">${type}</td>
+                    <td class="py-3 px-4">${quota.total_capacity}</td>
+                    <td class="py-3 px-4">${quota.assigned || 0}</td>
+                `;
+                quotasTableBody.appendChild(row);
+            });
+        }
+
+
+        function clearManagementInputs() {
+            hospitalNameInput.value = '';
+            practiceTypeInput.value = '';
+            capacityInput.value = '';
+        }
+
+        function showMessage(text, type) {
+            const messageContainer = document.getElementById('message-box');
+            const messageTextElement = document.getElementById('message-text');
+
+            messageTextElement.textContent = text;
+            messageContainer.classList.remove('hidden');
+
+            if (type === 'error') {
+                messageContainer.classList.remove('bg-teal-50', 'border-teal-200', 'text-teal-800');
+                messageContainer.classList.add('bg-red-50', 'border-red-200', 'text-red-800');
+            } else {
+                messageContainer.classList.remove('bg-red-50', 'border-red-200', 'text-red-800');
+                messageContainer.classList.add('bg-teal-50', 'border-teal-200', 'text-teal-800');
+            }
+
+            setTimeout(() => {
+                messageContainer.classList.add('hidden');
+            }, 5000);
+        }
+        
+        initializeFirebase();
+    </script>
+</body>
+</html>
